@@ -1,2 +1,512 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ひがわり弁当 | 体験版</title><style> *{box-sizing:border-box}body{margin:0;background:#f7f7f1;color:#26332a;font:16px -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:520px;margin:auto;padding:16px 16px 90px}header{text-align:center;padding:20px;background:white}header b{font-size:26px;letter-spacing:3px}small{color:#68736b}section{background:white;border-radius:16px;padding:16px;margin:12px 0}button,input,select,textarea{font:inherit}button{padding:12px;border:1px solid #d9dfd6;border-radius:10px;background:white;color:#366b46;cursor:pointer}button.primary{background:#366b46;color:white;width:100%;border:0}button:disabled{opacity:.4}input,select,textarea{width:100%;padding:12px;border:1px solid #d9dfd6;border-radius:8px;margin:5px 0 12px;background:white}input[type=number]{width:65px;margin:0;text-align:center}label{display:block;font-weight:600}.row{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:9px 0;border-bottom:1px solid #eee}.row:last-child{border:0}.row span:first-child{flex:1}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid button{min-height:85px}h2{font-size:20px}nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;background:white;padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:8px;border-top:1px solid #ddd}nav button{flex:1;max-width:160px}.notice{font-size:12px;text-align:center;background:#e8eee3;padding:9px}.marks{font-size:23px;letter-spacing:6px}</style></head><body><header><div class="marks"><span style="color:#ce4936">●</span><span style="color:#488452">▲</span><span style="color:#e4a34a">■</span></div><b>HIGAWARI</b><br><small>毎日のお昼ごはん。</small></header><div class="notice">開発用デモ｜実際の注文・登録・通知は行いません</div><main id="app"></main><nav id="nav" hidden></nav><script>
-const app=document.querySelector('#app'),nav=document.querySelector('#nav');let customer=null,orders={},draft={},offset=0,mode='week',bulk=5,note='';const stores=['甲子園店','立花店','杭瀬店'];const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const datekey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;const today=new Date();today.setHours(0,0,0,0);const tomorrow=new Date(today);tomorrow.setDate(today.getDate()+1);const base=new Date(tomorrow);base.setDate(base.getDate()-(base.getDay()+6)%7);const yen=n=>n.toLocaleString('ja-JP')+'円';const fmt=k=>{const d=new Date(k+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}（${'日月火水木金土'[d.getDay()]}）`};function dates(){let a=new Date(mode==='week'?base:tomorrow);if(mode==='week'){a.setDate(a.getDate()+offset*7);return Array.from({length:7},(_,i)=>{let d=new Date(a);d.setDate(a.getDate()+i);return d})}a.setDate(1);a.setMonth(a.getMonth()+offset);return Array.from({length:new Date(a.getFullYear(),a.getMonth()+1,0).getDate()},(_,i)=>new Date(a.getFullYear(),a.getMonth(),i+1))}const available=d=>d>=tomorrow&&d.getDay()!==0&&d.getDay()!==6;const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);function show(html,active=false){app.innerHTML=html;nav.hidden=!active;nav.style.display=active?'flex':'none';nav.innerHTML=active?'<button onclick="home()">ホーム</button><button onclick="startOrder()">注文</button><button onclick="historyPage()">予約確認</button>':'';window.scrollTo(0,0)}function start(){show(`<h2>はじめてご利用のお客様へ</h2><section><button class="primary" onclick="linkPage()">既存のお客様</button><p><small>登録済みの顧客情報と連携</small></p><button class="primary" onclick="register()">新規のお客様</button><p><small>配達の利用申請</small></p><button onclick="sample()">登録をスキップして体験</button></section>`)}function sample(){customer={name:'株式会社サンプル',store:'甲子園店',address:'サンプル配達先',price:650};home()}function linkPage(){show(`<h2>お客様情報の連携</h2><section><label>登録コード<input id="code" inputmode="numeric" placeholder="123456"></label><small>体験用：123456（甲子園）、123457（立花）、123458（杭瀬）</small><p><button class="primary" onclick="link()">連携する</button></p><button onclick="start()">戻る</button></section>`)}function link(){let i=['123456','123457','123458'].indexOf(document.querySelector('#code').value.trim());if(i<0)return alert('体験用コードを入力してください');customer={name:'株式会社サンプル',store:stores[i],address:'登録済みの配達先（仮）',price:650};home()}function register(){show(`<h2>新規利用登録</h2><section><form onsubmit="apply(event)"><label>会社名・氏名<input name="name" required></label><label>担当者名<input name="person"></label><label>配達先住所<input name="address" required></label><label>電話番号<input name="phone" type="tel" required></label><label>希望のお支払い方法<select name="payment"><option>請求書払い</option><option>現金払い</option><option>相談したい</option></select></label><button class="primary">利用登録を申請する</button></form><p><small>架空の情報のみ入力してください。</small></p><button onclick="start()">戻る</button></section>`)}function apply(e){e.preventDefault();customer=Object.fromEntries(new FormData(e.target));customer.price=650;show(`<h2>登録申請受付（デモ）</h2><section><p>本番では職員が配達エリア・担当店舗・単価を確認します。</p><label>承認する店舗（職員操作の体験）<select id="shop">${stores.map(s=>`<option>${s}</option>`).join('')}</select></label><button class="primary" onclick="approve()">承認後の画面を体験</button></section>`)}function approve(){customer.store=document.querySelector('#shop').value;home()}function home(){if(!customer)return start();show(`<section><small>お客様情報</small><h2>${esc(customer.name)} 様</h2>担当店舗：${esc(customer.store)}</section><div class="grid"><button onclick="startOrder()">お弁当を注文<br><small>週間・月間</small></button><button onclick="historyPage()">予約確認・変更</button><button onclick="menu()">献立表</button><button onclick="profile()">登録情報</button></div><section>ご予約：${Object.values(orders).filter(n=>n>0).length}日・${sum(orders)}食</section>`,true)}function startOrder(){if(!customer)return start();draft={...orders};offset=0;orderPage()}function orderPage(){const ds=dates();show(`<h2>お弁当のご注文</h2><small>日替わり弁当 ${customer.price}円／食・土日休業（仮）</small><section><div class="row"><button onclick="changeMode('week')" ${mode==='week'?'disabled':''}>週間</button><button onclick="changeMode('month')" ${mode==='month'?'disabled':''}>月間</button></div><div class="row"><button onclick="move(-1)" ${offset===0?'disabled':''}>‹</button><b>${datekey(ds[0])} ～ ${datekey(ds.at(-1))}</b><button onclick="move(1)">›</button></div><div class="row"><span>営業日一括入力</span><input type="number" min="0" max="999" value="${bulk}" onchange="bulk=clamp(this.value)"><button onclick="fill()">適用</button></div>${ds.map(d=>{let k=datekey(d);return `<div class="row"><span>${fmt(k)}</span>${available(d)?`<button onclick="adjust('${k}',-1)">−</button><input aria-label="${fmt(k)}の食数" type="number" min="0" max="999" value="${draft[k]||0}" onchange="setCount('${k}',this.value)"><button onclick="adjust('${k}',1)">＋</button>`:'<small>受付対象外</small>'}</div>`}).join('')}<p><button onclick="copyWeek()">前週の食数をコピー</button></p></section><section><label>備考<textarea onchange="note=this.value">${esc(note)}</textarea></label><div id="totals">${totals()}</div><button class="primary" onclick="confirmPage()">注文内容を確認する</button></section>`,true)}function totals(){return `<p>全日程：${Object.values(draft).filter(n=>n>0).length}日・${sum(draft)}食</p><h2>合計 ${yen(sum(draft)*customer.price)}</h2>`}function clamp(v){return Math.max(0,Math.min(999,Math.floor(Number(v)||0)))}function setCount(k,v){draft[k]=clamp(v);document.querySelector('#totals').innerHTML=totals()}function adjust(k,v){draft[k]=clamp((draft[k]||0)+v);orderPage()}function fill(){dates().filter(available).forEach(d=>draft[datekey(d)]=bulk);orderPage()}function move(n){offset=Math.max(0,offset+n);orderPage()}function changeMode(m){mode=m;offset=0;orderPage()}function copyWeek(){const previous={...draft};dates().filter(available).forEach(d=>{let p=new Date(d);p.setDate(p.getDate()-7);draft[datekey(d)]=previous[datekey(p)]||0});orderPage()}function confirmPage(){let changes=Object.keys({...orders,...draft}).filter(k=>(draft[k]||0)!==(orders[k]||0)).sort();if(!changes.length)return alert('変更された注文がありません');show(`<h2>注文内容の確認</h2><section>${esc(customer.name)} 様<br>担当：${esc(customer.store)}<hr>${changes.map(k=>`<div class="row"><span>${fmt(k)}</span><b>${orders[k]||0} → ${draft[k]||0}食</b></div>`).join('')}<p>予約全体の合計：${sum(draft)}食・${yen(sum(draft)*customer.price)}</p><p>備考：${esc(note)||'なし'}</p><button class="primary" onclick="commit()">確定する（デモ）</button><p><button onclick="orderPage()">修正する</button></p></section>`,true)}function commit(){orders=Object.fromEntries(Object.entries(draft).filter(e=>e[1]>0));show(`<h2>受付完了（デモ）</h2><section>担当店舗：${esc(customer.store)}<p>実際の注文は送信されていません。</p><button class="primary" onclick="historyPage()">予約を確認する</button></section>`,true)}function historyPage(){if(!customer)return start();show(`<h2>予約確認・変更</h2>${Object.keys(orders).sort().map(k=>`<section><b>${fmt(k)} ${orders[k]}食</b><p><button onclick="edit('${k}')">変更</button> <button onclick="cancelOrder('${k}')">キャンセル</button></p></section>`).join('')||'<section>予約はありません。</section>'}<button class="primary" onclick="startOrder()">注文する</button>`,true)}function edit(k){draft={...orders};mode='week';let d=new Date(k+'T00:00:00');offset=Math.max(0,Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(base.getFullYear(),base.getMonth(),base.getDate()))/86400000/7-.4));orderPage()}function cancelOrder(k){draft={...orders,[k]:0};confirmPage()}function menu(){show(`<h2>献立表（仮）</h2>${['ハンバーグ','豚肉の生姜焼き','鶏の唐揚げ','白身魚フライ','チキン南蛮'].map((m,i)=>`<section>${'月火水木金'[i]}曜日：${m}</section>`).join('')}`,true)}function profile(){show(`<h2>登録情報</h2><section>お客様：${esc(customer.name)}<p>店舗：${esc(customer.store)}</p><p>配達先：${esc(customer.address)}</p><p>単価：${customer.price}円</p></section><button onclick="customer=null;orders={};draft={};note='';start()">デモをリセット</button>`,true)}start();</script></body></html>
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ひがわり弁当 | 体験版</title>
+<style>
+  :root{
+    --bg:#f4f3ed;
+    --card:#ffffff;
+    --text:#243028;
+    --muted:#5e6962;
+    --line:#c8d1c8;
+    --line-strong:#97aa9a;
+    --green:#2d7240;
+    --green-2:#3f8653;
+    --green-soft:#eaf2e8;
+    --green-soft-2:#f3f8f1;
+    --danger:#b64537;
+    --shadow:0 6px 18px rgba(28,45,34,.08);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:auto}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font:17px/1.45 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  }
+  button,input,select,textarea{font:inherit}
+  button{
+    appearance:none;-webkit-appearance:none;
+    border:2px solid var(--line-strong);border-radius:14px;
+    background:#fff;color:var(--green);cursor:pointer;
+    padding:12px 14px;font-weight:700;
+  }
+  button[type=button], button{touch-action:manipulation}
+  button.primary{background:linear-gradient(90deg,var(--green),var(--green-2));color:#fff;border-color:var(--green)}
+  button.ghost{background:#fff;color:var(--green);border-color:var(--line-strong)}
+  button.subtle{background:var(--green-soft-2)}
+  button.active-tab{background:linear-gradient(90deg,var(--green),var(--green-2));color:#fff;border-color:var(--green)}
+  button:disabled{opacity:.45;cursor:default}
+  input,select,textarea{
+    width:100%;padding:13px 14px;border:2px solid var(--line);
+    border-radius:14px;background:#fff;color:var(--text);font-weight:600;
+  }
+  textarea{min-height:96px;resize:vertical}
+  input[type=number]{width:92px;text-align:center;margin:0}
+  label{display:block;font-weight:800;margin-bottom:8px}
+  small,.small{color:var(--muted);font-weight:600}
+  .page-shell{max-width:860px;margin:0 auto;padding-bottom:108px}
+  .appbar{
+    position:sticky;top:0;z-index:40;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);
+    border-bottom:2px solid #e0e6df;padding:12px 16px calc(12px + env(safe-area-inset-top));
+  }
+  .appbar-row{max-width:860px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  .icon-btn{width:56px;height:56px;border-radius:18px;padding:0;display:grid;place-items:center;font-size:28px;line-height:1}
+  .brand{text-align:center;flex:1;font-weight:900;font-size:20px;letter-spacing:.02em}
+  .hero{
+    background:#fff;padding:22px 18px 18px;border-bottom:1px solid #ecf0ec;
+    text-align:center;
+  }
+  .hero h1{margin:4px 0 2px;font-size:56px;line-height:1;font-weight:900;letter-spacing:.08em;color:#21372a}
+  .hero .tag{font-size:17px;color:#6c766e;font-weight:700}
+  .marks{font-size:34px;letter-spacing:10px;margin-bottom:6px}
+  .top-actions{display:flex;gap:12px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+  .notice{background:var(--green-soft);border-top:1px solid #d8e4d8;border-bottom:1px solid #d8e4d8;padding:14px 16px;text-align:center;font-weight:800;color:#2b4635}
+  main{padding:18px 14px}
+  .section,.card{background:var(--card);border:2px solid #dbe2da;border-radius:24px;padding:18px;box-shadow:var(--shadow);margin:14px 0}
+  .section-title{font-size:25px;line-height:1.25;font-weight:900;margin:0 0 10px;color:#193926}
+  .subline{font-size:20px;font-weight:800;color:#5b675f}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid button{min-height:96px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  .range-row,.bulk-row,.order-row{display:grid;align-items:center;gap:12px}
+  .range-row{grid-template-columns:84px 1fr 84px;margin-bottom:14px}
+  .bulk-row{grid-template-columns:1fr 130px 120px;background:var(--green-soft-2);padding:14px;border:2px solid #dbe7da;border-radius:18px;margin-bottom:14px}
+  .range-box{font-size:30px;font-weight:900;text-align:center;padding:10px 0}
+  .range-label{text-align:center;background:var(--green-soft);border:2px solid #dce6dc;border-radius:18px;padding:18px 12px;font-size:32px;font-weight:900;letter-spacing:.02em}
+  .list{border:2px solid #dbe2da;border-radius:18px;overflow:hidden;background:#fff}
+  .row{
+    display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;
+    padding:16px 14px;border-top:2px solid #edf0ed;background:#fff;
+  }
+  .row:first-child{border-top:0}
+  .row.dim{background:#fafafa}
+  .date-label{font-size:28px;font-weight:900;letter-spacing:.01em}
+  .muted-badge{display:inline-block;background:#f1f3f1;border:2px solid #e0e4e0;border-radius:12px;padding:8px 14px;font-size:18px;font-weight:800;color:#69726d}
+  .stepper{display:flex;align-items:center;gap:10px}
+  .stepper button{width:64px;height:64px;padding:0;font-size:34px;border-radius:16px}
+  .stepper input{width:98px;height:64px;font-size:28px;font-weight:900;padding:0}
+  .summary{background:var(--green-soft-2);border:2px solid #dce6dc;border-radius:20px;padding:16px}
+  .summary h3{margin:8px 0 0;font-size:34px;line-height:1.2;color:#173f28}
+  .bottom-nav{
+    position:fixed;left:0;right:0;bottom:0;z-index:45;background:#fff;
+    padding:10px 10px calc(10px + env(safe-area-inset-bottom));
+    border-top:2px solid #dfe5df;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+  }
+  .bottom-nav button{padding:12px 8px;border-radius:18px;min-height:82px;font-size:17px;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+  .bottom-nav .active{background:linear-gradient(90deg,var(--green),var(--green-2));color:#fff;border-color:var(--green)}
+  .ico{font-size:28px;line-height:1}
+  .drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:60;display:none}
+  .drawer-backdrop.show{display:block}
+  .drawer{
+    position:fixed;left:0;top:0;bottom:0;width:min(86vw,360px);background:#fff;z-index:70;
+    transform:translateX(-105%);transition:transform .22s ease;border-right:2px solid #dde5dc;box-shadow:16px 0 40px rgba(0,0,0,.12);
+    padding:22px 18px calc(22px + env(safe-area-inset-bottom));overflow:auto
+  }
+  .drawer.show{transform:translateX(0)}
+  .drawer h3{margin:0 0 18px;font-size:26px;font-weight:900}
+  .drawer .menu-btn{width:100%;text-align:left;margin-bottom:10px;padding:16px 18px;font-size:19px}
+  .center{display:flex;justify-content:center}
+  .empty{padding:22px;text-align:center;color:var(--muted);font-weight:700}
+  hr.sep{border:0;border-top:2px solid #e7ece7;margin:14px 0}
+  .actions{display:flex;gap:10px;flex-wrap:wrap}
+  .actions button{flex:1}
+  form{margin:0}
+  @media (max-width:640px){
+    .hero h1{font-size:34px}
+    .marks{font-size:24px;letter-spacing:8px}
+    .section-title{font-size:28px}
+    .subline{font-size:18px}
+    .range-label{font-size:24px}
+    .date-label{font-size:23px}
+    .bulk-row{grid-template-columns:1fr 90px 92px}
+    .range-row{grid-template-columns:56px 1fr 56px}
+    .range-box{font-size:22px}
+    .grid{grid-template-columns:1fr 1fr}
+    .top-actions{justify-content:space-between}
+    .top-actions button{flex:1}
+    .stepper button{width:56px;height:56px;font-size:28px}
+    .stepper input{height:56px;font-size:24px;width:86px}
+    .bottom-nav button{min-height:74px;font-size:15px}
+    .ico{font-size:24px}
+  }
+@media(max-width:480px){main{padding:12px 10px}.section,.card{padding:12px;border-radius:18px}.range-row{grid-template-columns:44px minmax(0,1fr) 44px;gap:6px}.range-label{font-size:17px;padding:12px 4px;overflow-wrap:anywhere}.bulk-row{grid-template-columns:minmax(0,1fr) 62px 72px;gap:6px;padding:8px}.bulk-row .date-label{font-size:16px}.bulk-row input{width:100%;padding:8px 2px}.bulk-row button{padding:8px 4px}.row{padding:12px 8px;gap:6px}.date-label{font-size:19px}.stepper{gap:5px}.stepper button{width:42px;height:48px;font-size:25px}.stepper input{width:56px;height:48px;font-size:22px}.muted-badge{font-size:14px;padding:6px}.section-title{font-size:24px}.bottom-nav{gap:6px}.bottom-nav button{min-height:64px}.appbar{padding:8px 12px}.hero{padding:16px 12px}.history-actions{min-width:0!important}.actions button{min-width:0}.brand{font-size:16px}}
+</style>
+</head>
+<body>
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer">
+  <h3>メニュー</h3>
+  <button type="button" class="menu-btn" onclick="closeDrawer();home()">🏠 ホーム</button>
+  <button type="button" class="menu-btn" onclick="closeDrawer();startOrder()">🛒 注文する</button>
+  <button type="button" class="menu-btn" onclick="closeDrawer();historyPage()">📅 予約確認</button>
+  <button type="button" class="menu-btn" onclick="closeDrawer();profile()">👤 登録情報</button>
+  <button type="button" class="menu-btn" onclick="closeDrawer();resetDemo()">🔄 デモをリセット</button>
+</aside>
+
+<div class="appbar">
+  <div class="appbar-row">
+    <button type="button" class="icon-btn" onclick="toggleDrawer()">☰</button>
+    <div class="brand">ひがわり弁当｜体験版</div><div style="width:56px" aria-hidden="true"></div>
+  </div>
+</div>
+
+<div class="page-shell">
+  <header class="hero">
+    <div class="marks"><span style="color:#ce4936">●</span><span style="color:#488452">▲</span><span style="color:#e4a34a">■</span></div>
+    <h1>HIGAWARI</h1>
+  </header>
+
+  <div class="notice">開発用デモ｜実際の注文・登録・通知は行いません</div>
+  <main id="app"></main>
+</div>
+
+<nav class="bottom-nav" id="nav" hidden></nav>
+
+<script>
+const app = document.querySelector('#app');
+const nav = document.querySelector('#nav');
+const drawer = document.querySelector('#drawer');
+const drawerBackdrop = document.querySelector('#drawerBackdrop');
+
+let customer = null;
+let orders = {};
+let draft = {};
+let offset = 0;
+let mode = 'week';
+let bulk = 5;
+let note = '';
+let currentPage = 'home';
+const stores = ['甲子園店','立花店','杭瀬店'];
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const datekey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today = new Date();
+today.setHours(0,0,0,0);
+const tomorrow = new Date(today); tomorrow.setDate(today.getDate()+1);
+const base = new Date(tomorrow); base.setDate(base.getDate()-(base.getDay()+6)%7);
+const yen = n => n.toLocaleString('ja-JP')+'円';
+const fmt = k => { const d = new Date(k+'T00:00:00'); return `${d.getMonth()+1}/${d.getDate()}（${'日月火水木金土'[d.getDay()]}）`; };
+const available = d => d >= tomorrow && d.getDay() !== 0 && d.getDay() !== 6;
+const sum = o => Object.values(o).reduce((a,b)=>a+b,0);
+
+function toggleDrawer(){ drawer.classList.toggle('show'); drawerBackdrop.classList.toggle('show'); }
+function closeDrawer(){ drawer.classList.remove('show'); drawerBackdrop.classList.remove('show'); }
+
+function dates(){
+  let a = new Date(mode === 'week' ? base : tomorrow);
+  if(mode === 'week'){
+    a.setDate(a.getDate()+offset*7);
+    return Array.from({length:7},(_,i)=>{ let d = new Date(a); d.setDate(a.getDate()+i); return d; });
+  }
+  a.setDate(1); a.setMonth(a.getMonth()+offset);
+  return Array.from({length:new Date(a.getFullYear(), a.getMonth()+1, 0).getDate()},(_,i)=>new Date(a.getFullYear(), a.getMonth(), i+1));
+}
+
+function navHTML(){
+  return `
+    <button type="button" class="${currentPage==='home'?'active':''}" onclick="home()"><span class="ico">🏠</span><span>ホーム</span></button>
+    <button type="button" class="${currentPage==='order'?'active':''}" onclick="startOrder()"><span class="ico">🛒</span><span>注文</span></button>
+    <button type="button" class="${currentPage==='history'?'active':''}" onclick="historyPage()"><span class="ico">📅</span><span>予約確認</span></button>
+  `;
+}
+
+function show(html, page, active=true, opts={scrollTop:true}){
+  currentPage = page;
+  app.innerHTML = html;
+  nav.hidden = !active;
+  nav.style.display = active ? 'grid' : 'none';
+  nav.innerHTML = active ? navHTML() : '';
+  if(opts.scrollTop) window.scrollTo({top:0, behavior:'instant' in window ? 'instant' : 'auto'});
+}
+
+function rerenderOrder(preserve=true){
+  const y = window.scrollY;
+  orderPage(false);
+  if(preserve) requestAnimationFrame(()=>window.scrollTo(0, y));
+}
+
+function start(){
+  show(`
+    <section class="section">
+      <h2 class="section-title">はじめてご利用のお客様へ</h2>
+      <div class="actions">
+        <button type="button" class="primary" onclick="linkPage()">既存のお客様</button>
+        <button type="button" class="ghost" onclick="register()">新規のお客様</button>
+      </div>
+      <p class="small">登録済みのお客様は顧客情報と連携し、新規のお客様は利用申請を行う想定です。</p>
+      <hr class="sep">
+      <button type="button" class="subtle" onclick="sample()">登録をスキップして体験する</button>
+    </section>
+  `,'home',false);
+}
+
+function sample(){
+  customer = {name:'株式会社サンプル', store:'甲子園店', address:'サンプル配達先', price:650, payment:'請求書払い'};
+  home();
+}
+
+function linkPage(){
+  show(`
+    <section class="section">
+      <h2 class="section-title">お客様情報の連携</h2>
+      <label>登録コード</label>
+      <input id="code" inputmode="numeric" placeholder="123456">
+      <p class="small">体験用コード：123456（甲子園）／123457（立花）／123458（杭瀬）</p>
+      <div class="actions">
+        <button type="button" class="primary" onclick="link()">連携する</button>
+        <button type="button" class="ghost" onclick="start()">戻る</button>
+      </div>
+    </section>
+  `,'home',false);
+}
+
+function link(){
+  const i = ['123456','123457','123458'].indexOf(document.querySelector('#code').value.trim());
+  if(i < 0) return alert('体験用コードを入力してください');
+  customer = {name:'株式会社サンプル', store:stores[i], address:'登録済みの配達先（仮）', price:650, payment:'請求書払い'};
+  home();
+}
+
+function register(){
+  show(`
+    <section class="section">
+      <h2 class="section-title">新規利用登録</h2>
+      <form onsubmit="apply(event)">
+        <label>会社名・氏名</label><input name="name" required>
+        <label>担当者名</label><input name="person">
+        <label>配達先住所</label><input name="address" required>
+        <label>電話番号</label><input name="phone" type="tel" required>
+        <label>希望のお支払い方法</label>
+        <select name="payment" required><option value="" disabled selected>お支払い方法を選択</option><option>現金払い</option><option>PayPay</option><option>請求書払い</option></select>
+        <button class="primary" type="submit">利用登録を申請する</button>
+      </form>
+      <p class="small">架空の情報のみ入力してください。</p>
+      <button type="button" class="ghost" onclick="start()">戻る</button>
+    </section>
+  `,'home',false);
+}
+
+function apply(e){
+  e.preventDefault();
+  customer = Object.fromEntries(new FormData(e.target));
+  customer.price = 650;
+  show(`
+    <section class="section">
+      <h2 class="section-title">登録申請受付（デモ）</h2>
+      <p class="small">本番では職員が配達エリア・担当店舗・単価を確認します。</p>
+      <label>承認する店舗（職員操作の体験）</label>
+      <select id="shop">${stores.map(s=>`<option>${s}</option>`).join('')}</select>
+      <button type="button" class="primary" onclick="approve()">承認後の画面を体験</button>
+    </section>
+  `,'home',false);
+}
+
+function approve(){ customer.store = document.querySelector('#shop').value; home(); }
+
+function home(){
+  if(!customer) return start();
+  show(`
+    <section class="section">
+      <div class="small">お客様情報</div>
+      <h2 class="section-title">${esc(customer.name)} 様</h2>
+      <div class="subline">担当店舗：${esc(customer.store)}</div>
+    </section>
+    <div class="grid">
+      <button type="button" onclick="startOrder()"><span class="ico">🛒</span><span>お弁当を注文</span><small>週間・月間注文</small></button>
+      <button type="button" onclick="historyPage()"><span class="ico">📅</span><span>予約確認・変更</span></button>
+      <button type="button" onclick="profile()"><span class="ico">👤</span><span>登録情報</span></button>
+    </div>
+    <section class="section">
+      <div class="subline">ご予約：${Object.values(orders).filter(n=>n>0).length}日・${sum(orders)}食</div>
+    </section>
+  `,'home',true);
+}
+
+function startOrder(){
+  if(!customer) return start();
+  draft = {...orders};
+  offset = 0;
+  orderPage(true);
+}
+
+function orderPage(scrollTop=true){
+  const ds = dates();
+  show(`
+    <section class="section">
+      <h2 class="section-title">お弁当のご注文</h2>
+      <div class="subline">日替わり弁当 ${customer.price}円／食・土日休業（仮）</div>
+      <div class="card" style="margin-top:16px; padding:16px;">
+        <div class="tabs">
+          <button type="button" class="${mode==='week'?'active-tab':'ghost'}" onclick="changeMode('week')">週間</button>
+          <button type="button" class="${mode==='month'?'active-tab':'ghost'}" onclick="changeMode('month')">月間</button>
+        </div>
+
+        <div class="range-row">
+          <button type="button" class="ghost range-box" onclick="move(-1)" ${offset===0?'disabled':''}>‹</button>
+          <div class="range-label">${mode==='week' ? `${datekey(ds[0])} 〜 ${datekey(ds.at(-1))}` : `${ds[0].getFullYear()}-${String(ds[0].getMonth()+1).padStart(2,'0')}`}</div>
+          <button type="button" class="ghost range-box" onclick="move(1)">›</button>
+        </div>
+
+        <div class="bulk-row">
+          <div class="date-label">営業日一括入力</div>
+          <input aria-label="一括食数" type="number" min="0" max="999" value="${bulk}" onchange="bulk=clamp(this.value)">
+          <button type="button" class="primary" onclick="fill()">適用</button>
+        </div>
+
+        <div class="list">
+          ${ds.map((d,i)=>{
+            const k = datekey(d);
+            return `
+              <div class="row ${i%2===1?'dim':''}">
+                <div class="date-label">${fmt(k)}</div>
+                ${available(d)
+                  ? `<div class="stepper">
+                        <button type="button" class="ghost" onclick="adjust('${k}',-1)">−</button>
+                        <input id="qty-${k}" aria-label="${fmt(k)}の食数" type="number" min="0" max="999" value="${draft[k]||0}" onchange="setCount('${k}',this.value)">
+                        <button type="button" class="ghost" onclick="adjust('${k}',1)">＋</button>
+                     </div>`
+                  : `<span class="muted-badge">受付対象外</span>`}
+              </div>`;
+          }).join('')}
+        </div>
+
+        <div style="margin-top:14px;">
+          <button type="button" class="subtle" onclick="copyWeek()">前週の食数をコピー</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <label>備考</label>
+      <textarea onchange="note=this.value">${esc(note)}</textarea>
+      <div id="totals" class="summary">${totals()}</div>
+      <div style="margin-top:14px;">
+        <button type="button" class="primary" onclick="confirmPage()">注文内容を確認する</button>
+      </div>
+    </section>
+  `,'order',true,{scrollTop});
+}
+
+function totals(){ return `<div class="subline">全日程：${Object.values(draft).filter(n=>n>0).length}日・${sum(draft)}食</div><h3>合計 ${yen(sum(draft)*customer.price)}</h3>`; }
+function clamp(v){ return Math.max(0, Math.min(999, Math.floor(Number(v) || 0))); }
+
+function setCount(k,v){
+  draft[k] = clamp(v);
+  const field = document.getElementById("qty-"+k);
+  if(field) field.value = draft[k];
+  const t = document.querySelector('#totals');
+  if(t) t.innerHTML = totals();
+}
+
+function adjust(k,v){
+  setCount(k,(draft[k] || 0) + v);
+}
+function fill(){ dates().filter(available).forEach(d => setCount(datekey(d),bulk)); }
+function move(n){ offset = Math.max(0, offset + n); orderPage(false); }
+function changeMode(m){ mode = m; offset = 0; orderPage(false); }
+function copyWeek(){
+  const previous = {...draft};
+  dates().filter(available).forEach(d => { let p = new Date(d); p.setDate(p.getDate() - 7); setCount(datekey(d),previous[datekey(p)] || 0); });
+}
+
+function confirmPage(){
+  const changes = Object.keys({...orders,...draft}).filter(k => (draft[k]||0) !== (orders[k]||0)).sort();
+  if(!changes.length) return alert('変更された注文がありません');
+  show(`
+    <section class="section">
+      <h2 class="section-title">注文内容の確認</h2>
+      <div class="subline">${esc(customer.name)} 様</div>
+      <div class="small">担当店舗：${esc(customer.store)}</div>
+      <div class="small">お支払い方法：${esc(customer.payment)}</div>
+      <hr class="sep">
+      <div class="list">
+        ${changes.map(k => `<div class="row"><span class="date-label" style="font-size:22px;">${fmt(k)}</span><b class="date-label" style="font-size:22px;">${orders[k]||0} → ${draft[k]||0}食</b></div>`).join('')}
+      </div>
+      <div class="summary" style="margin-top:14px;">${totals()}<div class="small" style="margin-top:10px;">備考：${esc(note)||'なし'}</div></div>
+      <div class="actions" style="margin-top:14px;">
+        <button type="button" class="primary" onclick="commit()">この内容で注文する</button>
+        <button type="button" class="ghost" onclick="orderPage(false)">修正する</button>
+      </div>
+    </section>
+  `,'order',true);
+}
+
+function commit(){
+  orders = Object.fromEntries(Object.entries(draft).filter(e => e[1] > 0));
+  show(`
+    <section class="section">
+      <h2 class="section-title">受付完了（デモ）</h2>
+      <div class="subline">担当店舗：${esc(customer.store)}</div>
+      <p class="small">実際の注文は送信されていません。</p>
+      <button type="button" class="primary" onclick="historyPage()">予約を確認する</button>
+    </section>
+  `,'history',true);
+}
+
+function historyPage(){
+  if(!customer) return start();
+  const items = Object.keys(orders).sort();
+  show(`
+    <section class="section">
+      <h2 class="section-title">予約確認・変更</h2>
+      ${items.length
+        ? `<div class="list">${items.map(k => `
+            <div class="row">
+              <div>
+                <div class="date-label" style="font-size:23px;">${fmt(k)}</div>
+                <div class="small">${orders[k]}食</div>
+              </div>
+              <div class="actions history-actions" style="min-width:220px;">
+                <button type="button" class="ghost" onclick="edit('${k}')">変更</button>
+                <button type="button" onclick="cancelOrder('${k}')">キャンセル</button>
+              </div>
+            </div>`).join('')}</div>`
+        : `<div class="empty">予約はありません。</div>`}
+      <div style="margin-top:14px;">
+        <button type="button" class="primary" onclick="startOrder()">注文する</button>
+      </div>
+    </section>
+  `,'history',true);
+}
+
+function edit(k){
+  draft = {...orders};
+  mode = 'week';
+  const d = new Date(k+'T00:00:00');
+  offset = Math.max(0, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(base.getFullYear(), base.getMonth(), base.getDate())) / 86400000 / 7 - .4));
+  orderPage(false);
+}
+
+function cancelOrder(k){ draft = {...orders, [k]:0}; confirmPage(); }
+
+
+
+function profile(){
+  if(!customer) return start();
+  show(`
+    <section class="section">
+      <h2 class="section-title">登録情報</h2>
+      <div class="list">
+        <div class="row"><span class="date-label" style="font-size:21px;">お客様</span><b>${esc(customer.name)}</b></div>
+        <div class="row"><span class="date-label" style="font-size:21px;">店舗</span><b>${esc(customer.store)}</b></div>
+        <div class="row"><span class="date-label" style="font-size:21px;">配達先</span><b>${esc(customer.address)}</b></div>
+        <div class="row"><span class="date-label" style="font-size:21px;">単価</span><b>${customer.price}円</b></div>
+        <div class="row"><span class="date-label" style="font-size:21px;">支払い方法</span><b>${esc(customer.payment)}</b></div>
+      </div>
+      <div style="margin-top:14px;"><button type="button" class="ghost" onclick="resetDemo()">デモをリセット</button></div>
+    </section>
+  `,'home',true);
+}
+
+function resetDemo(){
+  customer = null; orders = {}; draft = {}; note = ''; offset = 0; mode = 'week'; bulk = 5;
+  start();
+}
+
+start();
+</script>
+</body>
+</html>
